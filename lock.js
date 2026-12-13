@@ -1,5 +1,7 @@
 (function () {
   "use strict";
+  // Visual access gate only: this runs entirely in the browser and does not
+  // protect the Gemini API key stored in localStorage from device access.
   var K_CRED = "jarvis_cred", K_PROT = "jarvis_prot";
   var store = {
     get: function (k, d) { try { var v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } },
@@ -22,7 +24,7 @@
 
   var lock = document.createElement("div");
   lock.id = "jlock";
-  lock.innerHTML = '<div class="jl-ring"></div><div class="jl-brand">JARVIS</div><div class="jl-sub" id="jlsub"></div><button id="jlbtn"></button><div class="jl-msg" id="jlmsg"></div>';
+  lock.innerHTML = '<div class="jl-ring" aria-hidden="true"></div><div class="jl-brand">JARVIS</div><div class="jl-sub" id="jlsub"></div><button type="button" id="jlbtn"></button><button type="button" id="jlskip" style="display:none">Continua senza protezione</button><div class="jl-msg" id="jlmsg" role="alert" aria-live="polite"></div>';
   document.body.appendChild(lock);
 
   function $(id) { return document.getElementById(id); }
@@ -47,6 +49,7 @@
     $("jlbtn").textContent = has ? "🔓 Sblocca con Face ID / impronta" : "🔐 Attiva Face ID / impronta";
     $("jlmsg").textContent = "";
     $("jlbtn").disabled = false;
+    $("jlskip").style.display = "none";
     lock.style.display = "flex";
   }
   function hideLock() { lock.style.display = "none"; }
@@ -54,9 +57,8 @@
   async function authenticate() {
     var btn = $("jlbtn"), msg = $("jlmsg");
     if (!window.PublicKeyCredential || !navigator.credentials) {
-      msg.textContent = "Questo browser non supporta Face ID/impronta sul web. Protezione disattivata.";
-      store.set(K_PROT, "off");
-      setTimeout(hideLock, 1800);
+      msg.textContent = "Questo browser non supporta Face ID/impronta sul web. La protezione non è stata disattivata automaticamente.";
+      $("jlskip").style.display = "block";
       return;
     }
     btn.disabled = true; msg.textContent = "";
@@ -95,6 +97,7 @@
     }
   }
   $("jlbtn").onclick = authenticate;
+  $("jlskip").onclick = function () { store.set(K_PROT, "off"); hideLock(); };
 
   if (enabled()) showLock(); else hideLock();
 

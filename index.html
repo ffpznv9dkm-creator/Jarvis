@@ -91,6 +91,10 @@
   .sub { text-align: center; opacity: .8; margin-bottom: 10px; }
   .wc { display: flex; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--c2); font-variant-numeric: tabular-nums; }
   .hint { font-size: 12px; opacity: .65; margin-top: 10px; line-height: 1.4; }
+  #settings label { display: block; margin-top: 10px; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  }
 </style>
 </head>
 <body>
@@ -99,21 +103,22 @@
 
 <header>
   <div class="brand">JARVIS</div>
-  <button id="gear">⚙︎</button>
+  <button id="gear" type="button" aria-label="Apri impostazioni">⚙︎</button>
 </header>
 
 <div id="settings">
-  Chiave API Gemini:
-  <input id="key" type="password" placeholder="Incolla qui la chiave (vuoto = non cambiare)">
-  Modello chat:
+  <label for="key">Chiave API Gemini:</label>
+  <input id="key" type="password" autocomplete="off" placeholder="Incolla qui la chiave (vuoto = non cambiare)">
+  <div class="hint">La chiave resta salvata in questo browser (localStorage), non nel repository. Usa una chiave con restrizioni: chi accede al dispositivo potrebbe recuperarla.</div>
+  <label for="model">Modello chat:</label>
   <input id="model" type="text">
-  Modello voce:
+  <label for="ttsmodel">Modello voce:</label>
   <input id="ttsmodel" type="text">
-  <button id="save">Salva</button>
+  <button id="save" type="button">Salva</button>
 </div>
 
 <div id="hud">
-  <div id="status">SISTEMI IN AVVIO</div>
+  <div id="status" role="status" aria-live="polite">SISTEMI IN AVVIO</div>
   <div id="eyewrap">
     <svg id="eyesvg" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
       <defs>
@@ -178,22 +183,22 @@
     </svg>
   </div>
 
-  <button class="sat" id="satV"><span>🔊</span><small>VOCE</small></button>
-  <button class="sat" id="satM"><span id="satMi">🌤️</span><small>METEO</small></button>
-  <button class="sat" id="satT"><span id="satTi" style="font-size:17px">--:--</span><small>ORA</small></button>
-  <button class="sat" id="satD"><span>🤖</span><small>ROBOT</small></button>
+  <button class="sat" id="satV" type="button" aria-label="Impostazioni voce"><span>🔊</span><small>VOCE</small></button>
+  <button class="sat" id="satM" type="button" aria-label="Meteo"><span id="satMi">🌤️</span><small>METEO</small></button>
+  <button class="sat" id="satT" type="button" aria-label="Orario"><span id="satTi" style="font-size:17px">--:--</span><small>ORA</small></button>
+  <button class="sat" id="satD" type="button" aria-label="Robot aspirapolvere"><span>🤖</span><small>ROBOT</small></button>
 </div>
 
-<div id="chat"></div>
+<div id="chat" aria-live="polite" aria-label="Conversazione con Jarvis"></div>
 
 <div id="bar">
-  <button id="mic">🎤</button>
-  <input id="text" type="text" placeholder="Scrivi o tocca il microfono…">
-  <button id="send">Invia</button>
+  <button id="mic" type="button" aria-label="Parla con Jarvis">🎤</button>
+  <input id="text" type="text" aria-label="Messaggio per Jarvis" placeholder="Scrivi o tocca il microfono…">
+  <button id="send" type="button">Invia</button>
 </div>
 
 <div id="overlay"><div id="panel">
-  <div class="phead"><div id="ptitle"></div><button id="pclose">✕</button></div>
+  <div class="phead"><div id="ptitle"></div><button id="pclose" type="button" aria-label="Chiudi pannello">✕</button></div>
   <div id="pbody"></div>
 </div></div>
 
@@ -208,6 +213,10 @@ const SYSTEM = "Sei Jarvis, un assistente personale in stile maggiordomo high-te
 const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 const TTS_MODELS = ["gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts"];
 let history = [];
+function pushHistory(role, text) {
+  history.push({ role, parts: [{ text }] });
+  if (history.length > 40) history = history.slice(-40);
+}
 let listening = false, thinking = false, speaking = false, preparing = false;
 let WX = null;
 
@@ -326,7 +335,7 @@ async function geminiTTS(text) {
           }
         })
       });
-      const data = await r.json();
+      const data = await r.json().catch(() => ({}));
       if (!r.ok) { lastErr = new Error((data.error && data.error.message) || ("errore " + r.status)); continue; }
       const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
       const part = parts.find(p => p.inlineData);
@@ -457,8 +466,8 @@ async function ask(text) {
   if (vi) {
     addMsg(text, "user");
     const line = pick(VAC_LINES[vi]);
-    history.push({ role: "user", parts: [{ text }] });
-    history.push({ role: "model", parts: [{ text: line }] });
+    pushHistory("user", text);
+    pushHistory("model", line);
     const m = addMsg(line, "bot");
     addAction(m, VAC_BTN[vi], () => runShortcut(vi));
     speak(line);
@@ -468,7 +477,7 @@ async function ask(text) {
   if (!key) { $("settings").style.display = "block"; addMsg("Inserisci prima la chiave API nelle impostazioni.", "bot"); return; }
   const model = store.get("jarvis_model", DEFAULT_MODEL);
   addMsg(text, "user");
-  history.push({ role: "user", parts: [{ text }] });
+  pushHistory("user", text);
   const wait = addMsg("…", "bot");
   thinking = true; setState();
   try {
@@ -477,10 +486,12 @@ async function ask(text) {
       headers: { "Content-Type": "application/json", "x-goog-api-key": key },
       body: JSON.stringify({ systemInstruction: { parts: [{ text: sysPrompt() }] }, contents: history.slice(-20) })
     });
-    const data = await r.json();
+    const data = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error((data.error && data.error.message) || "Errore " + r.status);
-    const answer = data.candidates[0].content.parts.map(p => p.text || "").join("");
-    history.push({ role: "model", parts: [{ text: answer }] });
+    const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
+    const answer = parts.map(p => p.text || "").join("").trim();
+    if (!answer) throw new Error("Gemini non ha restituito una risposta utilizzabile");
+    pushHistory("model", answer);
     wait.textContent = answer;
     thinking = false; setState();
     speak(answer);
@@ -565,8 +576,10 @@ window.addEventListener("pointermove", e => {
 });
 
 let lastT = performance.now();
+const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 function frame(t) {
-  const dt = Math.min(50, t - lastT); lastT = t;
+  if (document.hidden) { lastT = t; requestAnimationFrame(frame); return; }
+  const dt = reduceMotion ? 0 : Math.min(50, t - lastT); lastT = t;
   if (t > eye.nextLook) {
     if (!eye.mouse || t > eye.mouseT + 2500) {
       eye.mouse = false;
@@ -639,9 +652,9 @@ function frame(t) {
     mo.el.style.transform = `translate3d(${(mx - mo.side / 2).toFixed(1)}px,${(my - mo.side / 2).toFixed(1)}px,0) scale(${sc.toFixed(3)})`;
     mo.el.style.zIndex = sy > 0 ? 2 : 0;
   }
-  requestAnimationFrame(frame);
+  if (!reduceMotion) requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
+if (reduceMotion) frame(performance.now()); else requestAnimationFrame(frame);
 
 /* ---------- SFONDO: STELLE ---------- */
 const bg = $("bg"), bctx = bg.getContext("2d");
@@ -1049,20 +1062,22 @@ function showVoice() {
     body += (it.length
       ? `<label>VOCE ITALIANA</label><select id="vsel">${it.map(v => `<option value="${esc(v.name)}" ${v.name === cur ? "selected" : ""}>${esc(v.name)}</option>`).join("")}</select>`
       : `<div class="sub">Nessuna voce italiana trovata su questo dispositivo.</div>`) + `
-      <label>VELOCITÀ: <span id="vrv">${voiceCfg.rate}</span></label>
-      <input type="range" id="vrate" min="0.5" max="1.5" step="0.05" value="${voiceCfg.rate}">
+      <label>VELOCITÀ: <span id="vrvSafari">${voiceCfg.rate}</span></label>
+      <input type="range" id="vrateSafari" min="0.5" max="1.5" step="0.05" value="${voiceCfg.rate}">
       <label>TONO: <span id="vpv">${voiceCfg.pitch}</span></label>
       <input type="range" id="vpitch" min="0.5" max="1.5" step="0.05" value="${voiceCfg.pitch}">
-      <div class="row"><button id="vtest">▶ Prova voce</button></div>`;
+      <div class="row"><button id="vtestSafari">▶ Prova voce</button></div>`;
   }
   openPanel("VOCE", body, "voce");
   $("veng").onchange = e => { voiceCfg.engine = e.target.value; saveVoice(); showVoice(); };
   if ($("vg")) $("vg").onchange = e => { voiceCfg.gname = e.target.value; saveVoice(); };
   if ($("vst")) $("vst").onchange = e => { voiceCfg.style = e.target.value; saveVoice(); };
   if ($("vsel")) $("vsel").onchange = e => { voiceCfg.name = e.target.value; saveVoice(); };
-  $("vrate").oninput = e => { voiceCfg.rate = Number(e.target.value); $("vrv").textContent = voiceCfg.rate; saveVoice(); };
+  const rateInput = $("vrate") || $("vrateSafari");
+  const rateValue = $("vrv") || $("vrvSafari");
+  rateInput.oninput = e => { voiceCfg.rate = Number(e.target.value); rateValue.textContent = voiceCfg.rate; saveVoice(); };
   if ($("vpitch")) $("vpitch").oninput = e => { voiceCfg.pitch = Number(e.target.value); $("vpv").textContent = voiceCfg.pitch; saveVoice(); };
-  $("vtest").onclick = () => speak("Buonasera, sono Jarvis. Questa è la mia voce: cupa, ma efficiente.");
+  ($("vtest") || $("vtestSafari")).onclick = () => speak("Buonasera, sono Jarvis. Questa è la mia voce: cupa, ma efficiente.");
 }
 $("satV").onclick = showVoice;
 if (window.speechSynthesis) speechSynthesis.onvoiceschanged = () => { if (curPanel === "voce" && voiceCfg.engine !== "gemini") showVoice(); };
@@ -1173,8 +1188,8 @@ async function showWeather(force) {
     await loadWeather();
     $("pbody").innerHTML = weatherHtml(); bindWeather();
   } catch (e) {
-    $("pbody").innerHTML = `<div class="sub">${esc(e.message)}</div><div class="row"><button id="wref">Riprova</button></div>`;
-    $("wref").onclick = () => showWeather(true);
+    $("pbody").innerHTML = `<div class="sub">${esc(e.message)}</div><div class="row"><button id="wretry">Riprova</button></div>`;
+    $("wretry").onclick = () => showWeather(true);
   }
 }
 $("satM").onclick = () => showWeather(false);
@@ -1186,5 +1201,6 @@ if (navigator.permissions && navigator.permissions.query) {
 /* ---------- AVVIO ---------- */
 setTimeout(() => { setState(); addMsg("Sistemi online. Un'altra serata, un altro passo verso l'inevitabile. Come posso aiutarla?", "bot"); }, 1800);
 </script>
+<script src="lock.js"></script>
 </body>
 </html>
